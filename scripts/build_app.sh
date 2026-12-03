@@ -9,6 +9,22 @@ BUNDLE_ID="local.mediaconverter.app"
 VERSION="1.0.0"
 OUT="build/$APP_NAME.app"
 
+# Every build carries the app icon: stop if it isn't in the app (checked again for the disk image's copy).
+require_icon() {
+  local icon
+  icon="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$1/Contents/Info.plist" 2>/dev/null || true)"
+  [ -n "$icon" ] && [ -s "$1/Contents/Resources/${icon%.icns}.icns" ] \
+    || { echo "The app icon is missing from $1" >&2; exit 1; }
+}
+
+# The app is rebuilt at the same path, often while the old one is open: tell macOS it changed,
+# so Finder and the Dock show its icon instead of a cached blank one.
+refresh_icon() {
+  touch "$1"
+  local ls=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+  [ -x "$ls" ] && "$ls" -f "$1" || true
+}
+
 swift build -c release --arch arm64
 BIN="$(swift build -c release --arch arm64 --show-bin-path)"
 
@@ -79,10 +95,14 @@ PLIST
 codesign --force --sign - --timestamp=none "$OUT/Contents/Helpers/7zz"
 codesign --force --sign - --timestamp=none "$OUT/Contents/MacOS/mediaconvert"
 codesign --force --sign - --timestamp=none "$OUT"
+require_icon "$OUT"
+refresh_icon "$OUT"
 echo "Built $OUT ($(lipo -archs "$OUT/Contents/MacOS/MediaConverter"))"
 
 if [[ "${1:-}" == "--install" ]]; then
     rm -rf "/Applications/$APP_NAME.app"
     cp -R "$OUT" "/Applications/$APP_NAME.app"
+    require_icon "/Applications/$APP_NAME.app"
+    refresh_icon "/Applications/$APP_NAME.app"
     echo "Installed /Applications/$APP_NAME.app"
 fi
