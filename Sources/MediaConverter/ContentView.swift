@@ -209,7 +209,7 @@ struct FileTable: View {
             }
             .width(min: 140, ideal: 230)
             TableColumn("Output") { item in
-                ProfileMenu(selection: Binding(get: { item.profileID ?? model.profileID },
+                ProfileMenu(model: model, selection: Binding(get: { item.profileID ?? model.profileID },
                                                set: { item.profileID = $0 == model.profileID ? nil : $0 }),
                             compact: true)
                     .disabled(model.isConverting)
@@ -219,7 +219,7 @@ struct FileTable: View {
                 .width(min: 120, ideal: 200)
         }
         .contextMenu(forSelectionType: MediaItem.ID.self) { ids in
-            RowMenu(ids: ids)
+            RowMenu(model: model, ids: ids)
         } primaryAction: { ids in
             model.selection = ids
             model.showEditor = true
@@ -248,14 +248,15 @@ struct CompactList: View {
                 StatusView(item: item).frame(width: 150, alignment: .trailing)
             }
         }
-        .contextMenu(forSelectionType: MediaItem.ID.self) { ids in RowMenu(ids: ids) } primaryAction: { ids in
+        .contextMenu(forSelectionType: MediaItem.ID.self) { ids in RowMenu(model: model, ids: ids) } primaryAction: { ids in
             model.selection = ids; model.showEditor = true
         }
     }
 }
 
+/// Takes the model directly: menus and table cells are built outside the window's environment on macOS.
 struct RowMenu: View {
-    @Environment(AppModel.self) private var model
+    let model: AppModel
     let ids: Set<MediaItem.ID>
     var body: some View {
         let items = model.items.filter { ids.contains($0.id) }
@@ -343,7 +344,7 @@ struct BottomBar: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Text("Format").frame(width: 56, alignment: .trailing).foregroundStyle(.secondary)
-                ProfileMenu(selection: $model.profileID, compact: false).frame(maxWidth: 360)
+                ProfileMenu(model: model, selection: $model.profileID, compact: false).frame(maxWidth: 360)
                 Button("Settings…") { model.showProfileEditor = true }
                     .help("Encoder, bitrate, sample rate, channels, resolution, frame rate… Save as your own profile.")
                 Text(profileSummary(model.profile)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -412,8 +413,9 @@ func profileSummary(_ p: Profile) -> String {
     return parts.joined(separator: " · ")
 }
 
+/// Takes the model directly: table cells built off screen can't read it from the environment on macOS.
 struct ProfileMenu: View {
-    @Environment(AppModel.self) private var model
+    let model: AppModel
     @Binding var selection: String
     let compact: Bool
     var body: some View {
