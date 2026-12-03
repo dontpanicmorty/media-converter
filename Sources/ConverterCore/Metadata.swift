@@ -15,6 +15,8 @@ public struct Tags: Sendable, Hashable {
     public var trackTotal: Int?
     public var disc: Int?
     public var discTotal: Int?
+    /// Beats per minute, as Music.app shows it.
+    public var bpm: Int?
     public var artwork: Data?
 
     public init() {}
@@ -63,7 +65,14 @@ enum MetadataReader {
             }
             guard let value = try? await item.load(.stringValue)?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !value.isEmpty else {
-                // iTunes track/disc numbers are binary.
+                // iTunes BPM, track and disc numbers are binary.
+                if id == AVMetadataIdentifier.iTunesMetadataBeatsPerMin.rawValue {
+                    if tags.bpm == nil, let n = try? await item.load(.numberValue) { tags.bpm = bpmValue(n.stringValue) }
+                    else if tags.bpm == nil, let data = try? await item.load(.dataValue), data.count >= 2 {
+                        let b = [UInt8](data); tags.bpm = bpmValue(String(Int(b[b.count - 2]) << 8 | Int(b[b.count - 1])))
+                    }
+                    continue
+                }
                 if id == AVMetadataIdentifier.iTunesMetadataTrackNumber.rawValue
                     || id == AVMetadataIdentifier.iTunesMetadataDiscNumber.rawValue,
                    let data = try? await item.load(.dataValue), data.count >= 6 {
@@ -102,6 +111,8 @@ enum MetadataReader {
                 let (n, t) = parsePair(value); tags.disc = tags.disc ?? n; tags.discTotal = tags.discTotal ?? t
             case ("vorb", "DISCTOTAL"), ("vorb", "TOTALDISCS"):
                 tags.discTotal = tags.discTotal ?? Int(value)
+            case (_, "TBPM"), ("vorb", "BPM"), ("vorb", "TEMPO"), (_, "TMPO"):
+                tags.bpm = tags.bpm ?? bpmValue(value)
             default:
                 break
             }
@@ -133,6 +144,14 @@ enum MetadataReader {
             tags.artwork = FolderArtwork.find(near: url)
         }
         return tags
+    }
+
+    /// A BPM tag's value as a whole number ("128", "127.96", "128 BPM"); nil when it isn't a plausible tempo.
+    static func bpmValue(_ s: String?) -> Int? {
+        guard let s else { return nil }
+        let digits = s.trimmingCharacters(in: .whitespaces).prefix { $0.isNumber || $0 == "." || $0 == "," }
+        guard let v = Double(digits.replacingOccurrences(of: ",", with: ".")), v >= 1, v < 1000 else { return nil }
+        return Int(v.rounded())
     }
 
     static func parsePair(_ s: String) -> (Int?, Int?) {
@@ -261,6 +280,11 @@ enum MetadataWriter {
         }
         pair(.iTunesMetadataTrackNumber, t.track, t.trackTotal, length: 8)
         pair(.iTunesMetadataDiscNumber, t.disc, t.discTotal, length: 6)
+        if let bpm = t.bpm {   // Music.app reads BPM from the "tmpo" atom: a 16-bit integer
+            let m = AVMutableMetadataItem(); m.identifier = .iTunesMetadataBeatsPerMin
+            m.value = NSNumber(value: Int16(clamping: bpm)); m.dataType = kCMMetadataBaseDataType_SInt16 as String
+            out.append(m)
+        }
         if let art = t.artwork {
             let m = AVMutableMetadataItem(); m.identifier = .iTunesMetadataCoverArt; m.value = art as NSData
             m.dataType = (ImageData.isPNG(art) ? kCMMetadataBaseDataType_PNG : kCMMetadataBaseDataType_JPEG) as String
@@ -292,6 +316,7 @@ enum MetadataWriter {
         c("COMPOSER", t.composer); c("GENRE", t.genre); c("DATE", t.year); c("COMMENT", t.comment)
         c("TRACKNUMBER", t.track.map(String.init)); c("TRACKTOTAL", t.trackTotal.map(String.init))
         c("DISCNUMBER", t.disc.map(String.init)); c("DISCTOTAL", t.discTotal.map(String.init))
+        c("BPM", t.bpm.map(String.init))
         func le32(_ v: Int) -> [UInt8] { [UInt8(v & 0xFF), UInt8((v >> 8) & 0xFF), UInt8((v >> 16) & 0xFF), UInt8((v >> 24) & 0xFF)] }
         func be32(_ v: Int) -> [UInt8] { le32(v).reversed() }
         var vc: [UInt8] = []
