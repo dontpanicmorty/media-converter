@@ -64,7 +64,7 @@ struct MainToolbar: ToolbarContent {
             Button { FilePanels.addFiles(model) } label: { Label("Add Files", systemImage: "plus") }
                 .help("Add audio or video files (⌘O)")
             Button { FilePanels.addFolder(model) } label: { Label("Add Folder", systemImage: "folder.badge.plus") }
-                .help("Add every audio and video file in a folder (and any .zip inside it)")
+                .help("Add every audio and video file in a folder (and any .zip, .rar or .7z inside it)")
         }
         ToolbarItemGroup {
             Button { model.showEditor = true } label: { Label("Edit", systemImage: "slider.horizontal.3") }
@@ -119,7 +119,7 @@ struct EmptyStateView: View {
                 Button { FilePanels.addFolder(model) } label: { Label("Add Folder", systemImage: "folder.badge.plus") }
                 Text("to choose what to convert.")
             }
-            Label("Or drop files, folders or .zip archives anywhere in this window.", systemImage: "arrow.down.doc")
+            Label("Or drop files, folders or .zip, .rar or .7z archives anywhere in this window.", systemImage: "arrow.down.doc")
                 .foregroundStyle(.secondary)
                 .padding(.leading, 34)
             step(2) {
@@ -370,6 +370,9 @@ struct BottomBar: View {
                     .help("Recreate the sub-folders of added folders inside the output folder")
                 Toggle("Merge into one file", isOn: $model.mergeIntoOne)
                     .help("Join all files, in list order, into a single output file")
+                Toggle("Move originals to Trash", isOn: $model.trashOriginals)
+                    .disabled(model.isConverting)
+                    .help("After a file converts successfully, move the original to the Trash. Files that fail, are skipped or are stopped are kept. An archive moves to the Trash once every file in it has converted.")
                 Spacer()
             }
             HStack {
@@ -458,7 +461,8 @@ enum FilePanels {
         p.allowsMultipleSelection = true
         p.canChooseDirectories = true
         p.allowedContentTypes = [.audio, .movie, .audiovisualContent, .zip, .folder]
-        p.message = "Choose audio or video files, folders, or .zip archives"
+            + ["rar", "7z"].compactMap { UTType(filenameExtension: $0) }
+        p.message = "Choose audio or video files, folders, or .zip, .rar or .7z archives"
         if p.runModal() == .OK { model.add(p.urls) }
     }
 
@@ -467,7 +471,7 @@ enum FilePanels {
         p.canChooseFiles = false
         p.canChooseDirectories = true
         p.allowsMultipleSelection = true
-        p.message = "Every audio and video file inside (including sub-folders and .zip files) will be added"
+        p.message = "Every audio and video file inside (including sub-folders and .zip, .rar and .7z archives) will be added"
         if p.runModal() == .OK { model.add(p.urls) }
     }
 

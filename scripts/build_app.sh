@@ -17,6 +17,26 @@ mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
 cp "$BIN/MediaConverter" "$OUT/Contents/MacOS/MediaConverter"
 cp "$BIN/mediaconvert" "$OUT/Contents/MacOS/mediaconvert"
 
+# 7-Zip's command-line program (7zz), which opens .zip, .rar and .7z archives: the engine PeaZip uses for them.
+# Free and open source (GNU LGPL, with the unRAR restriction: the RAR code may only extract). Downloaded once from
+# 7-Zip's official GitHub release into .tools/ and checked against the release's published SHA-256.
+SEVENZIP_VERSION="26.06"
+SEVENZIP_SHA256="b6f17920b4240940461dac8ef4009891881ac44d2a5ead625ede2ec8472185dd"
+SEVENZIP_ARCHIVE=".tools/7z${SEVENZIP_VERSION//./}-mac.tar.xz"
+if [[ ! -f "$SEVENZIP_ARCHIVE" ]] || ! echo "$SEVENZIP_SHA256  $SEVENZIP_ARCHIVE" | shasum -a 256 -c --status; then
+    mkdir -p .tools
+    curl -fsSL -o "$SEVENZIP_ARCHIVE" \
+        "https://github.com/ip7z/7zip/releases/download/$SEVENZIP_VERSION/$(basename "$SEVENZIP_ARCHIVE")"
+    echo "$SEVENZIP_SHA256  $SEVENZIP_ARCHIVE" | shasum -a 256 -c --status \
+        || { rm -f "$SEVENZIP_ARCHIVE"; echo "7-Zip download doesn't match its published SHA-256" >&2; exit 1; }
+fi
+SEVENZIP_DIR="$(mktemp -d)"
+tar -xJf "$SEVENZIP_ARCHIVE" -C "$SEVENZIP_DIR"
+mkdir -p "$OUT/Contents/Helpers"
+cp "$SEVENZIP_DIR/7zz" "$OUT/Contents/Helpers/7zz"
+cp "$SEVENZIP_DIR/License.txt" "$OUT/Contents/Resources/7-Zip License.txt"
+rm -rf "$SEVENZIP_DIR"
+
 # Icon
 ICONSET="build/AppIcon.iconset"
 rm -rf "$ICONSET"
@@ -53,12 +73,13 @@ cat > "$OUT/Contents/Info.plist" <<PLIST
   <array>
 $(doc_type "Audio" "Viewer" public.audio public.mp3 org.xiph.flac public.mpeg-4-audio com.apple.m4a-audio public.aiff-audio com.microsoft.waveform-audio com.apple.coreaudio-format)
 $(doc_type "Video" "Viewer" public.movie public.mpeg-4 com.apple.quicktime-movie com.apple.m4v-video public.3gpp public.avchd-mpeg-2-transport-stream)
-$(doc_type "Folder or archive" "Viewer" public.folder public.zip-archive)
+$(doc_type "Folder or archive" "Viewer" public.folder public.zip-archive com.rarlab.rar-archive org.7-zip.7-zip-archive)
   </array>
 </dict>
 </plist>
 PLIST
 
+codesign --force --sign - --timestamp=none "$OUT/Contents/Helpers/7zz"
 codesign --force --sign - --timestamp=none "$OUT/Contents/MacOS/mediaconvert"
 codesign --force --sign - --timestamp=none "$OUT"
 echo "Built $OUT ($(lipo -archs "$OUT/Contents/MacOS/MediaConverter"))"

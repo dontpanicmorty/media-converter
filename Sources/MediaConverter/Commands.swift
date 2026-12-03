@@ -78,10 +78,10 @@ struct AppCommands: Commands {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString("\"\(path)\"", forType: .string)
             }
-            Button("Clear Unzipped Archive Cache") {
-                let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-                    .appendingPathComponent("Media Converter/Unzipped")
-                try? FileManager.default.removeItem(at: cache)
+            Button("Clear Extracted Archive Cache") {
+                let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+                try? FileManager.default.removeItem(at: ArchiveExtractor.cacheFolder)
+                try? FileManager.default.removeItem(at: caches.appendingPathComponent("Media Converter/Unzipped"))  // older versions
             }
             .disabled(model.isConverting)
         }
@@ -102,7 +102,7 @@ struct HelpView: View {
                 Text("Convert audio and video natively on Apple Silicon.").foregroundStyle(.secondary)
 
                 section("Quick start", [
-                    "Add files with File ▸ Add Files… (⌘O), Add Folder… (⇧⌘O), or drag files, folders or .zip archives into the window.",
+                    "Add files with File ▸ Add Files… (⌘O), Add Folder… (⇧⌘O), or drag files, folders or .zip, .rar or .7z archives into the window.",
                     "Pick a format at the bottom of the window. The recommended default, “M4A – Apple Lossless (ALAC)”, keeps full quality.",
                     "Choose where to save, or keep the converted files next to the originals.",
                     "Click Convert (⌘↩). Stop with ⌘. at any time.",
