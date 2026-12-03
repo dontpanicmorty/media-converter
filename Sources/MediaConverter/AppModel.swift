@@ -319,6 +319,11 @@ final class AppModel {
                   members.allSatisfy({ if case .done = $0.status { return true }; return false }) else { continue }
             guard FileManager.default.fileExists(atPath: archive.path) else { continue }
             ArchiveExtractor.removeExtracted(of: archive)
+            // Archives nested inside it were extracted to folders of their own.
+            let cache = ArchiveExtractor.cacheFolder.standardizedFileURL.path
+            for root in Set(members.compactMap(\.root)) where root.standardizedFileURL.path.hasPrefix(cache + "/") {
+                try? FileManager.default.removeItem(at: root)
+            }
             try? FileManager.default.trashItem(at: archive, resultingItemURL: nil)
             archiveFileCounts[archive] = nil
         }

@@ -103,19 +103,15 @@ public enum ArchiveExtractor {
             .appendingPathComponent("Media Converter/Extracted", isDirectory: true)
     }
 
-    /// The bundled `7zz`: MC_7ZZ if set, then the app's Contents/Helpers (also found from the command-line tool
-    /// inside the app), then `7zz` on the PATH.
+    /// The `7zz` built into the app (Contents/Helpers), found from the app or from the command-line tool inside it.
+    /// Nothing outside the app is ever used.
     public static func sevenZip() -> URL? {
-        let fm = FileManager.default
-        var candidates: [URL] = []
-        if let env = ProcessInfo.processInfo.environment["MC_7ZZ"] { candidates.append(URL(fileURLWithPath: env)) }
-        candidates.append(Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/7zz"))
         let exe = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
-        candidates.append(exe.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Helpers/7zz"))
-        for dir in (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":") {
-            candidates.append(URL(fileURLWithPath: String(dir)).appendingPathComponent("7zz"))
-        }
-        return candidates.first { fm.isExecutableFile(atPath: $0.path) }
+        let candidates = [
+            Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/7zz"),
+            exe.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Helpers/7zz"),
+        ]
+        return candidates.first { FileManager.default.isExecutableFile(atPath: $0.path) }
     }
 
     /// Extracts an archive and returns the folder holding it: `<folder>/<archive name>/…`. The same archive (same
@@ -136,9 +132,9 @@ public enum ArchiveExtractor {
 
         let p = Process()
         p.executableURL = tool
-        // x: extract with folders · -y: answer yes · -bso0/-bsp0: quiet · -o: destination. Standard input is empty, so a
-        // password-protected archive fails instead of waiting for a password.
-        p.arguments = ["x", "-y", "-bso0", "-bsp0", "-o" + dest.path, "--", archive.path]
+        // x: extract with folders · -y: answer yes · -bso0/-bsp0: quiet · -o: destination. A random password stands in
+        // for one: 7-Zip never stops to ask, and a password-protected archive fails with a "Wrong password" error.
+        p.arguments = ["x", "-y", "-bso0", "-bsp0", "-p" + UUID().uuidString, "-o" + dest.path, "--", archive.path]
         p.standardInput = FileHandle.nullDevice
         p.standardOutput = FileHandle.nullDevice
         let errPipe = Pipe()
