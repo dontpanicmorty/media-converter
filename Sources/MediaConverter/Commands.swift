@@ -103,7 +103,7 @@ struct HelpView: View {
 
                 section("Quick start", [
                     "Add files with File ▸ Add Files… (⌘O), Add Folder… (⇧⌘O), or drag files, folders or .zip archives into the window.",
-                    "Pick a format at the bottom of the window. “M4A – Match source” suits most music.",
+                    "Pick a format at the bottom of the window. The recommended default, “M4A – Apple Lossless (ALAC)”, keeps full quality.",
                     "Choose where to save, or keep the converted files next to the originals.",
                     "Click Convert (⌘↩). Stop with ⌘. at any time.",
                 ])
