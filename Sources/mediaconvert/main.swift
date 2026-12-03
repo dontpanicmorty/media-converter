@@ -4,7 +4,7 @@ import ConverterCore
 let usage = """
 mediaconvert – convert audio and video with the Media Converter engine (native Apple Silicon).
 
-USAGE: mediaconvert [options] <file | folder | .zip> ...
+USAGE: mediaconvert [options] <file | folder | .zip | .rar | .7z> ...
 
   -p, --profile ID        Output profile (default: m4a). See --list-profiles.
   -o, --output DIR        Output folder (default: next to each source file).
@@ -121,7 +121,9 @@ guard !inputs.isEmpty else { print(usage); exit(1) }
 guard var profile = ProfileStore.shared.profile(id: profileID) else { fail("unknown profile '\(profileID)' (see --list-profiles)") }
 for o in overrides { o(&profile) }
 
-let found = MediaScanner.collect(inputs)
+let scanned = MediaScanner.collect(inputs)
+for f in scanned { if let e = f.error { print("FAIL  \(e)") } }
+let found = scanned.filter { $0.error == nil }
 guard !found.isEmpty else { fail("No media files found.") }
 
 final class Stats: @unchecked Sendable {
@@ -166,7 +168,12 @@ if let mergeOutput {
 let runProfile = profile, runPolicy = policy, runEdits = edits, runMeta = meta, runOut = outputDir, runFlat = flat
 print("Converting \(total) file(s) with profile '\(profile.name)' using \(jobs) parallel job(s)…")
 let targets = found.map { item in
-    Converter.outputURL(for: item.url, container: runProfile.container, outputFolder: runOut, mirrorRoot: runFlat ? nil : item.root)
+    // A file from an archive is saved next to the archive, in a folder named after it, never in the extraction cache.
+    if runOut == nil, let archive = item.archive {
+        return Converter.outputURL(for: item.url, container: runProfile.container,
+                                   outputFolder: archive.deletingLastPathComponent(), mirrorRoot: item.root)
+    }
+    return Converter.outputURL(for: item.url, container: runProfile.container, outputFolder: runOut, mirrorRoot: runFlat ? nil : item.root)
 }
 let planned = BatchRunner.planOutputs(targets, policy: runPolicy)
 struct Job: Sendable { let item: FoundMedia; let target: URL; let out: URL? }

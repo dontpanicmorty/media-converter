@@ -19,6 +19,8 @@ final class MediaItem: Identifiable {
     let id = UUID()
     let url: URL
     let root: URL?
+    /// The .zip, .rar or .7z archive on disk this file was extracted from.
+    let archive: URL?
     var info: MediaInfo?
     var tags: Tags?
     var edits = EditOptions()
@@ -28,7 +30,7 @@ final class MediaItem: Identifiable {
     var progress: Double = 0
     var thumbnail: NSImage?
 
-    init(url: URL, root: URL?) { self.url = url; self.root = root }
+    init(url: URL, root: URL?, archive: URL? = nil) { self.url = url; self.root = root; self.archive = archive }
 
     var name: String { url.lastPathComponent }
     var hasEdits: Bool { edits != EditOptions() }
@@ -61,6 +63,8 @@ final class AppModel {
     var metadata: MetadataOptions { didSet { if let d = try? JSONEncoder().encode(metadata) { defaults.set(d, forKey: "metadata") } } }
     var revealWhenDone: Bool { didSet { defaults.set(revealWhenDone, forKey: "revealWhenDone") } }
     var playSoundWhenDone: Bool { didSet { defaults.set(playSoundWhenDone, forKey: "playSoundWhenDone") } }
+    /// Move each original to the Trash once it has converted (an archive once every file in it has).
+    var trashOriginals: Bool { didSet { defaults.set(trashOriginals, forKey: "trashOriginals") } }
 
     /// A one-off profile edited in Settings without saving it.
     var customProfile: Profile?
@@ -68,6 +72,10 @@ final class AppModel {
     private let defaults = UserDefaults.standard
     private var tasks: [UUID: ConversionTask] = [:]
     private var runner: Task<Void, Never>?
+    /// How many files each archive held when it was added. An archive moves to the Trash only when all of them converted.
+    private var archiveFileCounts: [URL: Int] = [:]
+    /// The Trash setting as it was when Convert was clicked.
+    private var trashThisRun = false
 
     /// The format chosen on first launch: M4A at its highest audio quality, Apple Lossless.
     static let defaultProfileID = "m4a-alac"
@@ -81,6 +89,7 @@ final class AppModel {
         metadata = defaults.data(forKey: "metadata").flatMap { try? JSONDecoder().decode(MetadataOptions.self, from: $0) } ?? MetadataOptions()
         revealWhenDone = defaults.object(forKey: "revealWhenDone") as? Bool ?? false
         playSoundWhenDone = defaults.object(forKey: "playSoundWhenDone") as? Bool ?? true
+        trashOriginals = defaults.object(forKey: "trashOriginals") as? Bool ?? false
     }
 
     // MARK: Profiles
@@ -130,10 +139,13 @@ final class AppModel {
             let found = MediaScanner.collect(urls)
             await MainActor.run {
                 let existing = Set(self.items.map { $0.url.standardizedFileURL })
-                let new = found.filter { !existing.contains($0.url.standardizedFileURL) }.map { MediaItem(url: $0.url, root: $0.root) }
+                let fresh = found.filter { !existing.contains($0.url.standardizedFileURL) }
+                let new = fresh.map { MediaItem(url: $0.url, root: $0.root, archive: $0.archive) }
+                for (item, f) in zip(new, fresh) { if let e = f.error { item.status = .failed(e) } }
+                for f in fresh where f.error == nil { if let a = f.archive?.standardizedFileURL { self.archiveFileCounts[a, default: 0] += 1 } }
                 self.items.append(contentsOf: new)
                 self.isScanning = false
-                self.load(new)
+                self.load(new.filter { $0.status == .loading })
             }
         }
     }
@@ -195,8 +207,13 @@ final class AppModel {
     // MARK: Converting
 
     func outputURL(for item: MediaItem, profile: Profile) -> URL {
-        Converter.outputURL(for: item.url, container: profile.container, outputFolder: outputFolder,
-                            mirrorRoot: keepFolderStructure ? item.root : nil)
+        // A file from an archive is saved next to the archive, in a folder named after it, never in the hidden cache.
+        if outputFolder == nil, let archive = item.archive {
+            return Converter.outputURL(for: item.url, container: profile.container,
+                                       outputFolder: archive.deletingLastPathComponent(), mirrorRoot: item.root)
+        }
+        return Converter.outputURL(for: item.url, container: profile.container, outputFolder: outputFolder,
+                                   mirrorRoot: keepFolderStructure ? item.root : nil)
     }
 
     func convert() {
@@ -205,6 +222,7 @@ final class AppModel {
         guard !ready.isEmpty else { return }
         isConverting = true
         lastSummary = nil
+        trashThisRun = trashOriginals
         for item in ready { item.status = .queued; item.progress = 0 }
         let started = Date()
 
@@ -220,9 +238,10 @@ final class AppModel {
             guard let out else { return (item, nil, task) }
             return (item, ConversionRequest(inputs: [item.url], output: out, profile: profile(for: item), edits: item.edits, metadata: metadata), task)
         }
+        let trash = trashThisRun
         let limit = concurrency
         runner = Task {
-            await BatchRunner.run(jobs.map { JobBox($0) }, concurrency: limit) { box in
+            await BatchRunner.run(jobs.map { JobBox($0, trash: trash) }, concurrency: limit) { box in
                 await Self.runOne(box)
             }
             self.finishRun(started: started)
@@ -230,8 +249,8 @@ final class AppModel {
     }
 
     private struct JobBox: @unchecked Sendable {
-        let item: MediaItem, request: ConversionRequest?, task: ConversionTask
-        init(_ t: (MediaItem, ConversionRequest?, ConversionTask)) { item = t.0; request = t.1; task = t.2 }
+        let item: MediaItem, request: ConversionRequest?, task: ConversionTask, trash: Bool
+        init(_ t: (MediaItem, ConversionRequest?, ConversionTask), trash: Bool) { item = t.0; request = t.1; task = t.2; self.trash = trash }
     }
 
     private nonisolated static func runOne(_ box: JobBox) async {
@@ -243,7 +262,10 @@ final class AppModel {
             let r = try await Converter.convert(req, task: box.task) { p in
                 Task { @MainActor in item.progress = p }
             }
-            await MainActor.run { item.progress = 1; item.status = .done(r.output, r.detail) }
+            var detail = r.detail
+            if box.trash, let note = await trashOriginal(item, output: r.output) { detail += " · \(note)" }
+            let finalDetail = detail
+            await MainActor.run { item.progress = 1; item.status = .done(r.output, finalDetail) }
         } catch MediaError.cancelled {
             await MainActor.run { item.status = .cancelled }
         } catch {
@@ -266,7 +288,11 @@ final class AppModel {
             let r = try await Converter.convert(req, task: task) { prog in
                 Task { @MainActor in for item in ready { item.progress = prog } }
             }
-            for item in ready { item.progress = 1; item.status = .done(r.output, "Merged · \(r.detail)") }
+            for item in ready {
+                var detail = "Merged · \(r.detail)"
+                if trashThisRun, let note = await Self.trashOriginal(item, output: r.output) { detail += " · \(note)" }
+                item.progress = 1; item.status = .done(r.output, detail)
+            }
         } catch MediaError.cancelled {
             for item in ready { item.status = .cancelled }
         } catch {
@@ -275,7 +301,31 @@ final class AppModel {
         finishRun(started: started)
     }
 
+    /// Moves a converted file's original to the Trash. Files from an archive are left to `trashArchives`.
+    /// Returns a note for the status column when the original was kept.
+    private nonisolated static func trashOriginal(_ item: MediaItem, output: URL) async -> String? {
+        let (url, archive) = await MainActor.run { (item.url, item.archive) }
+        guard archive == nil else { return nil }
+        guard url.standardizedFileURL.path != output.standardizedFileURL.path else { return "original kept: it was replaced" }
+        do { try FileManager.default.trashItem(at: url, resultingItemURL: nil); return nil }
+        catch { return "original kept: couldn't move it to the Trash" }
+    }
+
+    /// Moves each archive to the Trash once every file taken from it has converted.
+    private func trashArchives() {
+        let groups = Dictionary(grouping: items.filter { $0.archive != nil }) { $0.archive!.standardizedFileURL }
+        for (archive, members) in groups {
+            guard members.count == archiveFileCounts[archive],
+                  members.allSatisfy({ if case .done = $0.status { return true }; return false }) else { continue }
+            guard FileManager.default.fileExists(atPath: archive.path) else { continue }
+            ArchiveExtractor.removeExtracted(of: archive)
+            try? FileManager.default.trashItem(at: archive, resultingItemURL: nil)
+            archiveFileCounts[archive] = nil
+        }
+    }
+
     private func finishRun(started: Date) {
+        if trashThisRun { trashArchives() }
         isConverting = false
         tasks.removeAll()
         runner = nil

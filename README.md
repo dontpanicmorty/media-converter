@@ -1,6 +1,6 @@
 # Media Converter
 
-A native Apple Silicon (arm64) macOS app that replaces two Intel-only converters, **MP4 / MP3 Converter** and **FLAC Converter**. It is built on Apple's own media frameworks (AVFoundation, AudioToolbox, Core Image), so it needs no Rosetta, no Homebrew and no third-party binaries.
+A native Apple Silicon (arm64) macOS app that replaces two Intel-only converters, **MP4 / MP3 Converter** and **FLAC Converter**. It is built on Apple's own media frameworks (AVFoundation, AudioToolbox, Core Image), so it needs no Rosetta and no Homebrew. Its one bundled helper is 7-Zip, for opening archives (see [Third-party software](#third-party-software)).
 
 ## Build and install
 
@@ -11,13 +11,13 @@ scripts/build_app.sh            # builds build/Media Converter.app
 scripts/build_app.sh --install  # also copies it to /Applications
 ```
 
-The app bundles the command-line tool at `Media Converter.app/Contents/MacOS/mediaconvert`.
+The app bundles the command-line tool at `Media Converter.app/Contents/MacOS/mediaconvert`. The first build downloads 7-Zip's official macOS release into `.tools/` and checks it against its published SHA-256.
 
 ## What it does
 
 | Feature (from the original apps) | Where |
 |---|---|
-| Add files, folders (recursive) and `.zip` archives; drag and drop; "Open With" from Finder | Toolbar, drop zone |
+| Add files, folders (recursive) and `.zip`, `.rar` and `.7z` archives; drag and drop; "Open With" from Finder | Toolbar, drop zone |
 | Report view and list view | Toolbar toggle |
 | Output profiles for audio and video, plus a per-file output format | Format menu, Output column |
 | Settings: video encoder, resolution (presets or custom `W×H`), aspect ratio, frame rate and bitrate; audio encoder, bitrate, sample rate, channels and bit depth | **Settings…** |
@@ -31,7 +31,22 @@ The app bundles the command-line tool at `Media Converter.app/Contents/MacOS/med
 | Merge several files into one | **Merge into one file** |
 | Extract audio from video | Choose an audio profile for a video file |
 | Output folder or same folder as the source, keep folder structure, conflict handling, parallel jobs | Bottom bar, Preferences (⌘,) |
-| Copy tags and cover art (ID3, Vorbis comments, iTunes); use folder cover images; fill missing tags from file names | Preferences |
+| Copy tags and cover art (ID3, Vorbis comments, iTunes), including BPM; use folder cover images; fill missing tags from file names | Preferences |
+| Move originals to the Trash after they convert | **Move originals to Trash** |
+
+### Archives
+
+`.zip`, `.rar` and `.7z` archives are opened with 7-Zip, the engine PeaZip uses for these formats, rather than macOS's own unpacking. Archives inside added folders, and archives inside archives, are opened too. For a RAR split into parts (`name.part1.rar`, `name.part2.rar` …), add the first part. Password-protected archives aren't supported; they show an error in the Status column.
+
+Files from an archive are converted next to the archive, into a folder named after it, unless you choose an output folder. With **Move originals to Trash** on, an archive moves to the Trash once every file in it has converted.
+
+### BPM
+
+A BPM (tempo) tag in the source (ID3 `TBPM`, a Vorbis `BPM` comment or iTunes `tmpo`) is copied into M4A, M4B, M4R, MP4 and FLAC output, so Music.app shows it after import. Files without a BPM tag get none: the app doesn't estimate tempo.
+
+### Move originals to Trash
+
+When **Move originals to Trash** is on, each original moves to the Trash right after it converts successfully. Files that fail, are skipped or are stopped are kept, and so is an original that the output replaced. It's off until you turn it on, and the app remembers your choice.
 
 ### Formats
 
@@ -114,7 +129,7 @@ macOS can't encode MP3, OGG Vorbis, WMA or MP2, and can't decode MKV, AVI, WMV, 
 | Merge into One File | – |
 | Keep Folder Structure | – |
 | Copy Command-Line Tool Path | – |
-| Clear Unzipped Archive Cache | – |
+| Clear Extracted Archive Cache | – |
 
 **Window**
 
@@ -155,3 +170,7 @@ Sources/MediaConverter/  SwiftUI app
 Sources/mediaconvert/    command-line tool
 scripts/                 build_app.sh (bundle and ad-hoc sign), make_icon.swift
 ```
+
+## Third-party software
+
+The app bundles **7-Zip** (`Contents/Helpers/7zz`) by Igor Pavlov, from [7-zip.org](https://www.7-zip.org) and its [official GitHub releases](https://github.com/ip7z/7zip/releases). It is free software under the GNU LGPL, with the unRAR license restriction for its RAR code (it may only extract RAR archives). The full license is in `Contents/Resources/7-Zip License.txt`.
