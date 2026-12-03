@@ -88,21 +88,90 @@ struct MainToolbar: ToolbarContent {
     }
 }
 
+/// Shown while the list is empty: numbered steps that show each control's own icon, with working buttons
+/// for adding files, and the drop zone around them.
 struct EmptyStateView: View {
     let isScanning: Bool
+    @Environment(AppModel.self) private var model
+
     var body: some View {
-        VStack(spacing: 14) {
+        Group {
             if isScanning {
-                ProgressView().controlSize(.large)
-                Text("Scanning for media…").foregroundStyle(.secondary)
+                VStack(spacing: 14) {
+                    ProgressView().controlSize(.large)
+                    Text("Scanning for media…").foregroundStyle(.secondary)
+                }
             } else {
-                Image(systemName: "waveform.badge.plus").font(.system(size: 56, weight: .light)).foregroundStyle(.secondary)
-                Text("Drop audio, video, folders or .zip files here").font(.title3)
-                Text("MP3 · FLAC · M4A · AAC · ALAC · WAV · AIFF · CAF · AC-3 · MP4 · MOV · M4V · 3GP · MTS/M2TS")
-                    .font(.callout).foregroundStyle(.secondary)
+                guide
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var guide: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Getting Started").font(.largeTitle.bold())
+            Divider()
+            step(1) {
+                Text("Click")
+                Button { FilePanels.addFiles(model) } label: { Label("Add Files", systemImage: "plus") }
+                Text("or")
+                Button { FilePanels.addFolder(model) } label: { Label("Add Folder", systemImage: "folder.badge.plus") }
+                Text("to choose what to convert.")
+            }
+            Label("Or drop files, folders or .zip archives anywhere in this window.", systemImage: "arrow.down.doc")
+                .foregroundStyle(.secondary)
+                .padding(.leading, 34)
+            step(2) {
+                Text("Optional: select a file and click")
+                icon("slider.horizontal.3")
+                Text("to trim, crop, rotate, add effects or a watermark.")
+            }
+            step(3) {
+                Text("Pick an output format from")
+                chip("Format")
+                Text("and where to save from")
+                chip("Save to")
+                Text("at the bottom.")
+            }
+            step(4) {
+                Text("Click")
+                chip("Convert", systemImage: "arrow.triangle.2.circlepath")
+                Text("to convert.")
+            }
+            Divider()
+            Text("Reads MP3 · FLAC · M4A · AAC · ALAC · WAV · AIFF · CAF · AC-3 · MP4 · MOV · M4V · 3GP · MTS/M2TS")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+        .font(.title3)
+        .padding(32)
+        .frame(maxWidth: 760)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .strokeBorder(Color.secondary.opacity(0.35), style: StrokeStyle(lineWidth: 2, dash: [8, 6])))
+    }
+
+    private func step<Content: View>(_ n: Int, @ViewBuilder _ content: () -> Content) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text("\(n).").monospacedDigit().foregroundStyle(.secondary).frame(width: 26, alignment: .trailing)
+            HStack(spacing: 8) { content() }.fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// A toolbar icon as it appears in the window, so the step points at the right control.
+    private func icon(_ name: String) -> some View {
+        Image(systemName: name)
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.15)))
+    }
+
+    /// The name of a control further down the window, drawn like a key cap.
+    private func chip(_ title: String, systemImage: String? = nil) -> some View {
+        Group {
+            if let systemImage { Label(title, systemImage: systemImage) } else { Text(title) }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.18)))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor.opacity(0.5)))
     }
 }
 
