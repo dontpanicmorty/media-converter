@@ -18,24 +18,21 @@ cp "$BIN/MediaConverter" "$OUT/Contents/MacOS/MediaConverter"
 cp "$BIN/mediaconvert" "$OUT/Contents/MacOS/mediaconvert"
 
 # 7-Zip's command-line program (7zz), which opens .zip, .rar and .7z archives: the engine PeaZip uses for them.
-# Free and open source (GNU LGPL, with the unRAR restriction: the RAR code may only extract). Downloaded once from
-# 7-Zip's official GitHub release into .tools/ and checked against the release's published SHA-256.
+# Free and open source (GNU LGPL, with the unRAR restriction: the RAR code may only extract). It is downloaded from
+# 7-Zip's official GitHub release into a temporary folder, checked against the release's published SHA-256, built into
+# the app at Contents/Helpers/7zz, and the download is deleted: the app's copy is the only one.
 SEVENZIP_VERSION="26.06"
 SEVENZIP_SHA256="b6f17920b4240940461dac8ef4009891881ac44d2a5ead625ede2ec8472185dd"
-SEVENZIP_ARCHIVE=".tools/7z${SEVENZIP_VERSION//./}-mac.tar.xz"
-if [[ ! -f "$SEVENZIP_ARCHIVE" ]] || ! echo "$SEVENZIP_SHA256  $SEVENZIP_ARCHIVE" | shasum -a 256 -c --status; then
-    mkdir -p .tools
-    curl -fsSL -o "$SEVENZIP_ARCHIVE" \
-        "https://github.com/ip7z/7zip/releases/download/$SEVENZIP_VERSION/$(basename "$SEVENZIP_ARCHIVE")"
-    echo "$SEVENZIP_SHA256  $SEVENZIP_ARCHIVE" | shasum -a 256 -c --status \
-        || { rm -f "$SEVENZIP_ARCHIVE"; echo "7-Zip download doesn't match its published SHA-256" >&2; exit 1; }
-fi
+SEVENZIP_FILE="7z${SEVENZIP_VERSION//./}-mac.tar.xz"
 SEVENZIP_DIR="$(mktemp -d)"
-tar -xJf "$SEVENZIP_ARCHIVE" -C "$SEVENZIP_DIR"
+trap 'rm -rf "$SEVENZIP_DIR"' EXIT
+curl -fsSL -o "$SEVENZIP_DIR/$SEVENZIP_FILE" "https://github.com/ip7z/7zip/releases/download/$SEVENZIP_VERSION/$SEVENZIP_FILE"
+(cd "$SEVENZIP_DIR" && echo "$SEVENZIP_SHA256  $SEVENZIP_FILE" | shasum -a 256 -c --status) \
+    || { echo "7-Zip download doesn't match its published SHA-256" >&2; exit 1; }
+tar -xJf "$SEVENZIP_DIR/$SEVENZIP_FILE" -C "$SEVENZIP_DIR"
 mkdir -p "$OUT/Contents/Helpers"
 cp "$SEVENZIP_DIR/7zz" "$OUT/Contents/Helpers/7zz"
 cp "$SEVENZIP_DIR/License.txt" "$OUT/Contents/Resources/7-Zip License.txt"
-rm -rf "$SEVENZIP_DIR"
 
 # Icon
 ICONSET="build/AppIcon.iconset"

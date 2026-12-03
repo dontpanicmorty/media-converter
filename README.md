@@ -11,7 +11,7 @@ scripts/build_app.sh            # builds build/Media Converter.app
 scripts/build_app.sh --install  # also copies it to /Applications
 ```
 
-The app bundles the command-line tool at `Media Converter.app/Contents/MacOS/mediaconvert`. The first build downloads 7-Zip's official macOS release into `.tools/` and checks it against its published SHA-256.
+The app bundles the command-line tool at `Media Converter.app/Contents/MacOS/mediaconvert`. Each build downloads 7-Zip's official macOS release, checks it against its published SHA-256 and builds it into the app; the app uses only that copy.
 
 ## What it does
 
@@ -42,7 +42,7 @@ Files from an archive are converted next to the archive, into a folder named aft
 
 ### BPM
 
-A BPM (tempo) tag in the source (ID3 `TBPM`, a Vorbis `BPM` comment or iTunes `tmpo`) is copied into M4A, M4B, M4R, MP4 and FLAC output, so Music.app shows it after import. Files without a BPM tag get none: the app doesn't estimate tempo.
+A BPM (tempo) tag in the source (ID3 `TBPM`, a Vorbis `BPM` comment or an iTunes BPM tag) is copied exactly, never rounded: 97.6 stays 97.6. M4A, M4B, M4R and MP4 output stores it as the standard iTunes text tag `com.apple.iTunes` / `BPM`, and FLAC output as a `BPM` comment. Music.app's own BPM field holds whole numbers only, so it is filled only when the BPM is a whole number. Files without a BPM tag get none: the app doesn't estimate tempo.
 
 ### Move originals to Trash
 
