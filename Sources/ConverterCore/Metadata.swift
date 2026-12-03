@@ -15,8 +15,8 @@ public struct Tags: Sendable, Hashable {
     public var trackTotal: Int?
     public var disc: Int?
     public var discTotal: Int?
-    /// Beats per minute, as Music.app shows it.
-    public var bpm: Int?
+    /// Beats per minute exactly as the source has it, such as "128" or "97.6" (never rounded).
+    public var bpm: String?
     public var artwork: Data?
 
     public init() {}
@@ -49,6 +49,8 @@ enum MetadataReader {
     static func read(asset: AVAsset, url: URL?, options: MetadataOptions) async -> Tags {
         var tags = Tags()
         guard options.copyTags || options.embedArtwork else { return tags }
+        // M4A's "tmpo" field holds whole numbers only, so an exact BPM text tag, when present, wins over it.
+        var exactBPM: String?, wholeBPM: String?
         let items = (try? await asset.load(.metadata)) ?? []
         for item in items {
             guard let id = item.identifier?.rawValue else { continue }
@@ -67,9 +69,9 @@ enum MetadataReader {
                   !value.isEmpty else {
                 // iTunes BPM, track and disc numbers are binary.
                 if id == AVMetadataIdentifier.iTunesMetadataBeatsPerMin.rawValue {
-                    if tags.bpm == nil, let n = try? await item.load(.numberValue) { tags.bpm = bpmValue(n.stringValue) }
-                    else if tags.bpm == nil, let data = try? await item.load(.dataValue), data.count >= 2 {
-                        let b = [UInt8](data); tags.bpm = bpmValue(String(Int(b[b.count - 2]) << 8 | Int(b[b.count - 1])))
+                    if let n = try? await item.load(.numberValue) { wholeBPM = wholeBPM ?? bpmValue(n.stringValue) }
+                    else if let data = try? await item.load(.dataValue), data.count >= 2 {
+                        let b = [UInt8](data); wholeBPM = wholeBPM ?? bpmValue(String(Int(b[b.count - 2]) << 8 | Int(b[b.count - 1])))
                     }
                     continue
                 }
@@ -111,12 +113,15 @@ enum MetadataReader {
                 let (n, t) = parsePair(value); tags.disc = tags.disc ?? n; tags.discTotal = tags.discTotal ?? t
             case ("vorb", "DISCTOTAL"), ("vorb", "TOTALDISCS"):
                 tags.discTotal = tags.discTotal ?? Int(value)
-            case (_, "TBPM"), ("vorb", "BPM"), ("vorb", "TEMPO"), (_, "TMPO"):
-                tags.bpm = tags.bpm ?? bpmValue(value)
+            case (_, "TBPM"), ("vorb", "BPM"), ("vorb", "TEMPO"), ("itlk", "COM.APPLE.ITUNES.BPM"):
+                exactBPM = exactBPM ?? bpmValue(value)
+            case (_, "TMPO"):
+                wholeBPM = wholeBPM ?? bpmValue(value)
             default:
                 break
             }
         }
+        tags.bpm = exactBPM ?? wholeBPM
         // Common-key fallback for anything the explicit mapping missed (QuickTime, etc.).
         let common = (try? await asset.load(.commonMetadata)) ?? []
         for item in common {
@@ -146,12 +151,14 @@ enum MetadataReader {
         return tags
     }
 
-    /// A BPM tag's value as a whole number ("128", "127.96", "128 BPM"); nil when it isn't a plausible tempo.
-    static func bpmValue(_ s: String?) -> Int? {
+    /// A BPM tag's value, exact and unrounded: "97.6", "128.00" → "128", "128 BPM" → "128", "97,6" → "97.6".
+    /// nil when it isn't a plausible tempo.
+    static func bpmValue(_ s: String?) -> String? {
         guard let s else { return nil }
         let digits = s.trimmingCharacters(in: .whitespaces).prefix { $0.isNumber || $0 == "." || $0 == "," }
-        guard let v = Double(digits.replacingOccurrences(of: ",", with: ".")), v >= 1, v < 1000 else { return nil }
-        return Int(v.rounded())
+        guard let v = Decimal(string: digits.replacingOccurrences(of: ",", with: "."), locale: Locale(identifier: "en_US_POSIX")),
+              v >= 1, v < 1000 else { return nil }
+        return "\(v)"
     }
 
     static func parsePair(_ s: String) -> (Int?, Int?) {
@@ -280,10 +287,20 @@ enum MetadataWriter {
         }
         pair(.iTunesMetadataTrackNumber, t.track, t.trackTotal, length: 8)
         pair(.iTunesMetadataDiscNumber, t.disc, t.discTotal, length: 6)
-        if let bpm = t.bpm {   // Music.app reads BPM from the "tmpo" atom: a 16-bit integer
-            let m = AVMutableMetadataItem(); m.identifier = .iTunesMetadataBeatsPerMin
-            m.value = NSNumber(value: Int16(clamping: bpm)); m.dataType = kCMMetadataBaseDataType_SInt16 as String
-            out.append(m)
+        if let bpm = t.bpm {
+            // The exact value, as the standard iTunes text tag "com.apple.iTunes" / "BPM".
+            let exact = AVMutableMetadataItem()
+            exact.identifier = AVMetadataItem.identifier(forKey: "com.apple.iTunes.BPM" as NSString,
+                                                         keySpace: AVMetadataKeySpace(rawValue: "itlk"))
+            exact.value = bpm as NSString; exact.dataType = kCMMetadataBaseDataType_UTF8 as String
+            out.append(exact)
+            // Music.app's BPM field ("tmpo") holds whole numbers only, so it is filled only when the BPM is whole:
+            // a value like 97.6 is never rounded.
+            if let whole = Int(bpm), let n = Int16(exactly: whole) {
+                let m = AVMutableMetadataItem(); m.identifier = .iTunesMetadataBeatsPerMin
+                m.value = NSNumber(value: n); m.dataType = kCMMetadataBaseDataType_SInt16 as String
+                out.append(m)
+            }
         }
         if let art = t.artwork {
             let m = AVMutableMetadataItem(); m.identifier = .iTunesMetadataCoverArt; m.value = art as NSData
@@ -316,7 +333,7 @@ enum MetadataWriter {
         c("COMPOSER", t.composer); c("GENRE", t.genre); c("DATE", t.year); c("COMMENT", t.comment)
         c("TRACKNUMBER", t.track.map(String.init)); c("TRACKTOTAL", t.trackTotal.map(String.init))
         c("DISCNUMBER", t.disc.map(String.init)); c("DISCTOTAL", t.discTotal.map(String.init))
-        c("BPM", t.bpm.map(String.init))
+        c("BPM", t.bpm)
         func le32(_ v: Int) -> [UInt8] { [UInt8(v & 0xFF), UInt8((v >> 8) & 0xFF), UInt8((v >> 16) & 0xFF), UInt8((v >> 24) & 0xFF)] }
         func be32(_ v: Int) -> [UInt8] { le32(v).reversed() }
         var vc: [UInt8] = []
