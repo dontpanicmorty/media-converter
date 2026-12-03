@@ -152,7 +152,7 @@ public struct Profile: Codable, Hashable, Sendable, Identifiable {
 
     public static let builtIn: [Profile] = [
         // Audio (lossy)
-        Profile(id: "m4a", name: "M4A – Match source (recommended)", category: "Audio", container: .m4a,
+        Profile(id: "m4a", name: "M4A – Match source", category: "Audio", container: .m4a,
                 audio: AudioSettings(codec: .matchSource)),
         Profile(id: "m4a-aac-256", name: "M4A – AAC 256 kbps", category: "Audio", container: .m4a,
                 audio: AudioSettings(codec: .aac, bitrate: 256_000)),
@@ -171,7 +171,7 @@ public struct Profile: Codable, Hashable, Sendable, Identifiable {
         Profile(id: "caf-opus", name: "CAF – Opus 128 kbps", category: "Audio", container: .caf,
                 audio: AudioSettings(codec: .opus, bitrate: 128_000, sampleRate: 48_000)),
         // Audio (lossless)
-        Profile(id: "m4a-alac", name: "M4A – Apple Lossless (ALAC)", category: "Lossless Audio", container: .m4a,
+        Profile(id: "m4a-alac", name: "M4A – Apple Lossless (ALAC) (recommended)", category: "Lossless Audio", container: .m4a,
                 audio: AudioSettings(codec: .alac)),
         Profile(id: "flac", name: "FLAC", category: "Lossless Audio", container: .flac,
                 audio: AudioSettings(codec: .flac)),
