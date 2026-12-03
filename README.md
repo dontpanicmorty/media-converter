@@ -49,6 +49,89 @@ The **M4A – Match source** profile, which is the default, picks the output cod
 
 macOS can't encode MP3, OGG Vorbis, WMA or MP2, and can't decode MKV, AVI, WMV, FLV or WebM. Supporting those would mean bundling FFmpeg, which this build deliberately leaves out. For MP3-compatible output, use AAC (M4A), which plays everywhere MP3 does.
 
+### Menus and keyboard shortcuts
+
+<details>
+<summary>What each menu holds, with its shortcuts (click to expand)</summary>
+
+**Media Converter (app menu)**
+
+| Item | Shortcut |
+| --- | --- |
+| About Media Converter | – |
+| Settings… | ⌘, |
+| Quit Media Converter | ⌘Q |
+
+**File**
+
+| Item | Shortcut |
+| --- | --- |
+| Add Files… | ⌘O |
+| Add Folder… | ⇧⌘O |
+| Choose Output Folder… | ⇧⌘S |
+| Save Next to Source Files | – |
+| Open Output Folder | – |
+| Show Converted Files in Finder | ⇧⌘R |
+| Close | ⌘W |
+
+**Edit**
+
+| Item | Shortcut |
+| --- | --- |
+| Undo | ⌘Z |
+| Redo | ⇧⌘Z |
+| Cut | ⌘X |
+| Copy | ⌘C |
+| Paste | ⌘V |
+| Delete | – |
+| Select All | ⌘A |
+| Edit Selected File… | ⌘E |
+| Reset Edits on Selected Files | – |
+| Select All Files | ⇧⌘A |
+| Move Selected Up | ⌥⌘↑ |
+| Move Selected Down | ⌥⌘↓ |
+| Remove Selected Files | ⌘⌫ |
+| Clear List | ⇧⌘⌫ |
+
+**View**
+
+| Item | Shortcut |
+| --- | --- |
+| Report View | ⌘1 |
+| List View | ⌘2 |
+| Enter Full Screen | ⌃⌘F |
+
+**Tools**
+
+| Item | Shortcut |
+| --- | --- |
+| Convert | ⌘↩ |
+| Stop | ⌘. |
+| Reset Finished Files | – |
+| Profile Settings… | ⌥⌘, |
+| Merge into One File | – |
+| Keep Folder Structure | – |
+| Copy Command-Line Tool Path | – |
+| Clear Unzipped Archive Cache | – |
+
+**Window**
+
+| Item | Shortcut |
+| --- | --- |
+| Minimize | ⌘M |
+| Zoom | – |
+| Bring All to Front | – |
+| The app's windows | – |
+
+**Help**
+
+| Item | Shortcut |
+| --- | --- |
+| Media Converter Help | ⌘? |
+| Supported Formats | – |
+
+</details>
+
 ## Command line
 
 ```bash
