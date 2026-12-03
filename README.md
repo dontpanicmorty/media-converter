@@ -1,0 +1,72 @@
+# Media Converter
+
+A native Apple Silicon (arm64) macOS app that replaces two Intel-only converters, **MP4 / MP3 Converter** and **FLAC Converter**. It is built on Apple's own media frameworks (AVFoundation, AudioToolbox, Core Image), so it needs no Rosetta, no Homebrew and no third-party binaries.
+
+## Build and install
+
+Requires the Xcode command-line tools (Swift 5.10 or later) and macOS 14 or later.
+
+```bash
+scripts/build_app.sh            # builds build/Media Converter.app
+scripts/build_app.sh --install  # also copies it to /Applications
+```
+
+The app bundles the command-line tool at `Media Converter.app/Contents/MacOS/mediaconvert`.
+
+## What it does
+
+| Feature (from the original apps) | Where |
+|---|---|
+| Add files, folders (recursive) and `.zip` archives; drag and drop; "Open With" from Finder | Toolbar, drop zone |
+| Report view and list view | Toolbar toggle |
+| Output profiles for audio and video, plus a per-file output format | Format menu, Output column |
+| Settings: video encoder, resolution (presets or custom `W×H`), aspect ratio, frame rate and bitrate; audio encoder, bitrate, sample rate, channels and bit depth | **Settings…** |
+| Save your own profiles (User Defined) | Settings → **Save as…** |
+| Trim with exact times, "Trim From" / "Trim To" at the playhead, and selected length | Edit → Trim |
+| Crop (left/top/width/height, keep aspect ratio Original / 16:9 / 4:3 / 1:1) and zoom mode (Letterbox / Medium / Pan & Scan / Full) | Edit → Crop & Rotate |
+| Rotate 90° and flip horizontal / vertical | Edit → Crop & Rotate |
+| Effects: brightness, contrast, saturation, hue, volume, deinterlace, with a live output preview | Edit → Effects |
+| Text or image watermark (font, size, colour, position, opacity) | Edit → Watermark |
+| Choose the audio track; keep subtitle tracks | Edit → Audio & Subtitles |
+| Merge several files into one | **Merge into one file** |
+| Extract audio from video | Choose an audio profile for a video file |
+| Output folder or same folder as the source, keep folder structure, conflict handling, parallel jobs | Bottom bar, Preferences (⌘,) |
+| Copy tags and cover art (ID3, Vorbis comments, iTunes); use folder cover images; fill missing tags from file names | Preferences |
+
+### Formats
+
+- **Inputs (decoded by macOS):** MP3, FLAC, M4A/AAC, ALAC, WAV, AIFF, CAF, AC-3/E-AC-3, AMR, MP4, MOV, M4V, 3GP, MTS/M2TS/TS.
+- **Audio outputs:** M4A (AAC, HE-AAC, ALAC or "Match source"), M4B, M4R, AAC (ADTS), FLAC, WAV, AIFF, CAF (AAC, ALAC, PCM or Opus).
+- **Video outputs:** MP4, M4V (H.264, HEVC) and MOV (H.264, HEVC, ProRes 422/4444), with AAC, ALAC or PCM audio.
+
+The **M4A – Match source** profile, which is the default, picks the output codec from the source:
+
+- Lossless sources (FLAC, WAV, AIFF) become Apple Lossless.
+- Lossy sources (MP3) become AAC: 256 kbps, or 192 kbps when the source is below 160 kbps.
+- AAC that's already inside an MP4 or M4A is copied without re-encoding. It's lossless and near-instant.
+
+### Not supported
+
+macOS can't encode MP3, OGG Vorbis, WMA or MP2, and can't decode MKV, AVI, WMV, FLV or WebM. Supporting those would mean bundling FFmpeg, which this build deliberately leaves out. For MP3-compatible output, use AAC (M4A), which plays everywhere MP3 does.
+
+## Command line
+
+```bash
+mediaconvert -p m4a -o ~/Music/Converted ~/Music/Downloads      # whole folder, mirrored layout
+mediaconvert -p flac --start 30 --end 90 song.mp3                # trimmed FLAC next to the source
+mediaconvert -p mp4-h264-720 --rotate 90 --watermark "Demo" clip.mov
+mediaconvert --merge "All.m4a" -p m4a-aac-256 part1.mp3 part2.mp3
+mediaconvert --list-profiles
+mediaconvert --probe file.flac                                   # format and tags
+```
+
+Run `mediaconvert --help` for every option.
+
+## Layout
+
+```
+Sources/ConverterCore/   engine: profiles, probing, tags, audio and video pipelines, frame effects, batch helpers
+Sources/MediaConverter/  SwiftUI app
+Sources/mediaconvert/    command-line tool
+scripts/                 build_app.sh (bundle and ad-hoc sign), make_icon.swift
+```
