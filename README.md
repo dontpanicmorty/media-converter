@@ -39,7 +39,9 @@ The app bundles the command-line tool at `Media Converter.app/Contents/MacOS/med
 - **Audio outputs:** M4A (AAC, HE-AAC, ALAC or "Match source"), M4B, M4R, AAC (ADTS), FLAC, WAV, AIFF, CAF (AAC, ALAC, PCM or Opus).
 - **Video outputs:** MP4, M4V (H.264, HEVC) and MOV (H.264, HEVC, ProRes 422/4444), with AAC, ALAC or PCM audio.
 
-The **M4A – Match source** profile, which is the default, picks the output codec from the source:
+The default format is **M4A – Apple Lossless (ALAC)**, M4A at its highest audio quality. The app remembers the last format you picked.
+
+The **M4A – Match source** profile picks the output codec from the source:
 
 - Lossless sources (FLAC, WAV, AIFF) become Apple Lossless.
 - Lossy sources (MP3) become AAC: 256 kbps, or 192 kbps when the source is below 160 kbps.

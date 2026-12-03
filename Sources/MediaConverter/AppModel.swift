@@ -69,8 +69,11 @@ final class AppModel {
     private var tasks: [UUID: ConversionTask] = [:]
     private var runner: Task<Void, Never>?
 
+    /// The format chosen on first launch: M4A at its highest audio quality, Apple Lossless.
+    static let defaultProfileID = "m4a-alac"
+
     init() {
-        profileID = defaults.string(forKey: "profileID") ?? "m4a"
+        profileID = defaults.string(forKey: "profileID") ?? Self.defaultProfileID
         outputFolder = defaults.string(forKey: "outputFolder").map { URL(fileURLWithPath: $0, isDirectory: true) }
         keepFolderStructure = defaults.object(forKey: "keepFolderStructure") as? Bool ?? true
         concurrency = defaults.object(forKey: "concurrency") as? Int ?? BatchRunner.defaultConcurrency
@@ -116,7 +119,7 @@ final class AppModel {
     func deleteUserProfile(_ p: Profile) {
         profiles.removeAll { $0.id == p.id && $0.isUserDefined }
         ProfileStore.shared.save(profiles)
-        if profileID == p.id { profileID = "m4a" }
+        if profileID == p.id { profileID = Self.defaultProfileID }
     }
 
     // MARK: Adding files
