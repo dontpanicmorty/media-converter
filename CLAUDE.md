@@ -1,6 +1,5 @@
 # Media Converter – rules for this app
 
-
 ## Build and platform
 - Build with `scripts/build_app.sh` (add `--install` to copy the app to `/Applications`). The app targets **Apple Silicon (arm64)** and macOS 14 or later.
 - `ConverterCore` is shared by the SwiftUI app (`Sources/MediaConverter`) and the command-line tool (`Sources/mediaconvert`). Put conversion logic in `ConverterCore` so both front ends behave the same.
@@ -18,6 +17,8 @@
 ## Repository rules
 - Never use Homebrew to install or manage anything, and never write instructions that do. Use vendor binaries or official installers.
 - No Claude Code watermarks or attribution: no `Co-Authored-By: Claude` trailers or "Generated with Claude Code" lines in commits, pull requests, releases or files.
+- Keep each commit about this app only.
 
 ## Working on the app
+- Keep plans for deferred or prospective work out of this folder.
 - Check UI changes visually before calling them done. Run the app with `MC_SNAPSHOT=<folder>/ui` to save PNGs of the main window, the editor and the Settings sheet, and `MC_SNAPSHOT_PROFILE=<profile id>` to choose the output format. Run it with `MC_DUMP_MENU=1` to print the menu bar.
